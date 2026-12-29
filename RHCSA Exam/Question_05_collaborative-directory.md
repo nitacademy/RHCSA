@@ -1,84 +1,147 @@
-# Exam Question #5: Shared Group Directories and Permissions
+# Exam Question #5 — Shared Group Directories and Permissions
 
+**Rocky Linux 9 · Node1**
 
-## 1. Exam Question #5
-On **Node1**, as root, create shared collaboration directories for group-based access with the following requirements:
+## The Exam Question
 
-1. Create the following directories:
-   * `/groups/admins`
-   * `/groups/users`
+On **Node1**, create two shared directories, `/groups/admins` and `/groups/users`. Configure access to each directory as follows.
 
-2. Configure `/groups/admins` as follows:
-   * The **group owner** of the directory must be `admins`
-   * Members of the `admins` group must have **full access** (read, write, and execute)
-   * No access must be granted to users outside the admin group
-   * The directory owner must remain `root`, with full access
-   * All newly created files and directories within `/groups/admins` must automatically inherit the `admin` group ownership
+### 1. `/groups/admins`
 
-3. Configure `/groups/users` as follows:
-   * The **group owner** must be `users`
-   * Owner and members of the `users` group must have read, write, and execute access
-   * Other users must have no access[cite: 1]
-   * New files created in this directory can only be deleted by the file owner or root
+- Set the owner to `root` and the group to `admins`.
+- Give `root` and members of `admins` read, write and execute permissions.
+- Give all other users no access.
+- Make every new file and subdirectory inherit the `admins` group automatically.
 
-## Exam Question #5 Solution
-### Solution Question 1:
+### 2. `/groups/users`
+
+- Set the owner to `root` and the group to `users`.
+- Give `root` and members of `users` read, write and execute permissions.
+- Give all other users no access.
+- Allow only the file owner or `root` to delete a file from this directory.
+
+---
+
+## Solution
+
+### 1. Switch to root and check the groups
+
+```bash
+su -
+```
+
+```bash
+getent group admins
+getent group users
+```
+
+Both groups from Question 4 should appear. If either is missing, create it before continuing.
+
+### 2. Create both directories
+
 ```bash
 mkdir -p /groups/admins /groups/users
+ls -ld /groups /groups/admins /groups/users
 ```
 
-## Solution Question 2:
+The `-p` option creates the parent directory `/groups` if needed.
+
+### 3. Configure group inheritance on `/groups/admins`
+
 ```bash
-ls -ld /groups/admins
-drwxr-xr-x. 2 root root 6 Oct  8 10:32 /groups/admins
-
-## Let us Change the group "root" using either 'chgrp' or 'chown -R' (NOT chmod - changes file permissions!)
-chgrp admins /groups/admins
-ls -ld /groups/admins
-drwxr-xr-x. 2 root admins 6 Oct  8 10:32 /groups/admins
-ls -l /groups
-drwxr-xr-x. 2 root root 6 Oct  8 10:32 admins
-drwxrwx---. 2 root root 6 Oct  8 10:32 users
-
-chmod 770 /groups/admins
-ls -ld /groups/admins
-drwxrwx---. 2 root root 6 Oct  8 10:32 /groups/admins
-# Full Access Owner=rwx and group=rwx  and others=---
-
-#Apply Group ID
-chmod g+s /groups/admins
-ls -ld /groups/admins
-drwxrws---. 2 root root 6 Oct  8 10:32 /groups/admins
+chown root:admins /groups/admins
+chmod 2770 /groups/admins
 ```
-### Solution Question 3:
+
+The leading `2` sets the **setgid** bit. New files and subdirectories inherit the group `admins`. The user who creates a file remains its owner.
+
+The two commands `chmod 770 /groups/admins` and `chmod g+s /groups/admins` together give the same result as `chmod 2770 /groups/admins`.
+
+### 4. Restrict file deletion in `/groups/users`
+
 ```bash
-ls -ld /groups/users
-drwxr-xr-x. 2 root root 6 Oct  8 10:32 /groups/users
-#Change ownership
 chown root:users /groups/users
-ls -ld /groups/users
-drwxr-xr-x. 2 root users 6 Oct  8 10:32 /groups/users
-#Apply Sticky Bit
 chmod 1770 /groups/users
-ls -ld /groups/users
-drwxr-xr--T. 2 root users 6 Oct  8 10:32 /groups/users
-```
-`Why this happens on the exam:`
-* Lowercase t means: Sticky bit is on AND others have execute permission (--x).
-* Capital T means: Sticky bit is on AND others do not have execute permission (--- or r--).
-
-`IMPORTANT` - If the exam says sticky bit is on AND others should have execute permission. Then, to correct the capital T to a lowercase t, you need to add the execute permission (+x) for others on the /groups/users directory
-```bash
-chmod o+x /groups/users
-ls -ld /groups/users
 ```
 
-> Why is there a capital T?
-* The t flag represents the Sticky Bit (used on shared directories like /tmp so users can only delete their own files).
-* `Capital T`: The Sticky Bit is set, but others do not have execute (x) permissions.
-* `Lowercase t`: The Sticky Bit is set, and others DO have execute (x) permissions.
-In Linux permissions, executable search permission (x) on a directory is required to enter (cd) or access files inside it. Without x for others, the sticky bit is effectively dormant, which Linux indicates using a capital T.
-## Test and Validate
+The leading `1` sets the **sticky bit**. Since `root` owns this directory, only the file owner or `root` can delete a file here.
+
+In both modes, `770` gives the owner and group full access and gives others no access.
+
+---
+
+## Verification
+
+### 5. Check ownership and permissions
+
 ```bash
-touch /groups/admins/file1.txt
+stat -c '%A %a %U %G %n' /groups/admins /groups/users
+```
+
+**Expected output**
+
+```text
+drwxrws--- 2770 root admins /groups/admins
+drwxrwx--T 1770 root users /groups/users
+```
+
+Look for lowercase `s` in the group permissions for `admins`. Uppercase `T` is correct for `users` because the sticky bit is set and others have no execute permission.
+
+### 6. Test group inheritance as Natasha
+
+Stay in the same root terminal for the remaining tests. Use the accounts from Question 4.
+
+```bash
+id natasha
+id harry
+id sarah
+```
+
+Confirm that `natasha` and `harry` belong to both groups and that `sarah` belongs to neither. Create a test file and a subdirectory as `natasha`.
+
+```bash
+admin_file=$(runuser -u natasha -- mktemp /groups/admins/file.XXXXXX)
+admin_dir=$(runuser -u natasha -- mktemp -d /groups/admins/dir.XXXXXX)
+stat -c '%U %G' "$admin_file" "$admin_dir"
+```
+
+**Expected output**
+
+```text
+natasha admins
+natasha admins
+```
+
+### 7. Test the sticky bit with two group members
+
+Create a temporary file as `harry`. Confirm that `natasha` can create her own file in the same directory, then try to delete Harry’s file as `natasha`.
+
+```bash
+harry_file=$(runuser -u harry -- mktemp /groups/users/harry.XXXXXX)
+natasha_file=$(runuser -u natasha -- mktemp /groups/users/natasha.XXXXXX)
+runuser -u natasha -- rm -f -- "$harry_file"
+```
+
+Expect **Operation not permitted**. Confirm Harry’s file still exists, then let each owner delete their own file.
+
+```bash
+ls -l "$harry_file"
+runuser -u harry -- rm -- "$harry_file"
+runuser -u natasha -- rm -- "$natasha_file"
+```
+
+Both owners should succeed without errors.
+
+### 8. Check access as Sarah and remove the test items
+
+```bash
+runuser -u sarah -- ls /groups/admins
+runuser -u sarah -- ls /groups/users
+```
+
+Both commands should report **Permission denied**. Remove only the temporary items from Step 6.
+
+```bash
+rm -- "$admin_file"
+rmdir -- "$admin_dir"
 ```

@@ -22,123 +22,131 @@ bruce
 ```
 4. Set the password for all created users to: `password`
 
+---
 
-# Exam Solution
-## 1. Create a group named admins with a fixed GID of 3500
+## Solution — Rocky Linux 9
+
+### 1. Switch to root on Node1
+
 ```bash
-#Use help feature so that you are not confused. Option we will select will be "-g"
-[root@RedhatExam ~]# groupadd -h
-Usage: groupadd [options] GROUP
-
-Options:
-  -f, --force                   exit successfully if the group already exists,
-                                and cancel -g if the GID is already used
-  -g, --gid GID                 use GID for the new group
-  -h, --help                    display this help message and exit
-  -K, --key KEY=VALUE           override /etc/login.defs defaults
-  -o, --non-unique              allow to create groups with duplicate
-                                (non-unique) GID
-  -p, --password PASSWORD       use this encrypted password for the new group
-  -r, --system                  create a system account
-  -R, --root CHROOT_DIR         directory to chroot into
-  -P, --prefix PREFIX_DI        directory prefix
-  -U, --users USERS             list of user members of this group
-
+su -
 ```
-Let us now create the group using '-g' flag
+
+### 2. Create the groups
+
+Create `admins` with GID `3500`. Create `users` only if it does not already exist.
+
 ```bash
 groupadd -g 3500 admins
+getent group users || groupadd users
 ```
 
-## 2. Create a group named users
+### 3. Create harry
+
+Set UID `3455`, primary group `admins` and supplementary group `users`.
+
 ```bash
-groupadd users
+useradd -u 3455 -g admins -G users harry
 ```
 
-## 3. Create the following user accounts
-### harry's account
-```shell
--harry
-    - Primary group `admins`
-    - Secondary group `users`
-    - User ID 3455
-```
-`Note`: When we create a user in Linux, for example harry, then by Linux default settings harry's group name will also be harry.
-```bash
-#On the exam use 'help' to searh
-useradd -h
+### 4. Create natasha
 
-```
-Now, let us create harry's account:
-```bash
-useradd -g admins -G users -u 3455 harry
-```
-### natasha
--natasha
-    - Supplementary groups: `admins` and `users`
-```bash
-useradd -G admins,users -u 3456 natasha
-```
-## sarah
--sarah
-    - Must not be a member of the `admins` group
-    - Must not hav access to an interactive shell
-`NOTE`: A nologin shell is considered a non-interactive shell
-```bash
-which nologin
-/usr/sbin/nologin      #fullpath
-#use useradd -h to find out about '-s' flag
+Set UID `3456` and add both supplementary groups. Use a comma without spaces.
 
+```bash
+useradd -u 3456 -G admins,users natasha
+```
+
+### 5. Create sarah without an interactive shell
+
+Set the shell to `nologin` and leave `sarah` out of `admins`.
+
+```bash
 useradd -s /sbin/nologin sarah
 ```
 
-## bruce
-   -bruce
-    - Member of `admins` group
-    - Home direcctory must be created explicitly
+### 6. Create bruce and the home directory
+
+Use lowercase `-m` to create the home directory explicitly. Use uppercase `-G` to add `bruce` to `admins`.
+
 ```bash
-#use useradd -h to find out about '-m' flag
 useradd -m -G admins bruce
-#r
-usermod -mG admins bruce
-```
-## Set the password for all created users to: `password`
-We have two ways to create passwords:
-```bash
-# Option 1
-passwd harry
-passwd natasha
-passwd sarah
-passwd bruce
-
-# Option 2
-echo "password" | passwd --stdin harry
-echo "password" | passwd --stdin natasha
-echo "password" | passwd --stdin sarah
-echo "password" | passwd --stdin bruce
-
 ```
 
-## Validate account data
+### 7. Set the password for all four accounts
+
+After all four accounts have been created successfully, run this loop on the practice VM. Use the shared password only for this lab.
 
 ```bash
+for user in harry natasha sarah bruce
+do
+    printf '%s\n' 'password' | passwd --stdin "$user"
+done
+```
+
+Check that all four password updates succeed.
+
+---
+
+## Verification
+
+### 8. Check the groups and user IDs
+
+```bash
+getent group admins
+getent group users
 id harry
 id natasha
 id sarah
 id bruce
-getent group admin
-getent passwd harry natasha sarah bruce
-pwck -r
-grpck -r
 ```
 
-### Step 5: Test Sarah’s restriction
+| Account | Expected result |
+|---|---|
+| `harry` | UID `3455`, primary group `3500(admins)`, supplementary group `users` |
+| `natasha` | UID `3456`, supplementary groups `admins` and `users` |
+| `sarah` | Group list excludes `admins` |
+| `bruce` | Group list includes `admins` |
 
+Use `id harry` to confirm the primary group. The member list from `getent group admins` may omit `harry` because `admins` is his primary group.
 
-## Rollback or Cleanup
+### 9. Check Sarah’s shell and Bruce’s home directory
+
 ```bash
-userdel -r harry
-userdel -r natasha
-userdel -r sarah
-groupdel admin
+getent passwd sarah
+ls -ld /home/bruce
+```
+
+- The last field for `sarah` should be `/sbin/nologin`.
+- The directory `/home/bruce` should exist and belong to `bruce`.
+
+### 10. Test access from a regular account
+
+As root, switch to `harry`.
+
+```bash
+su - harry
+```
+
+As `harry`, try to switch to `sarah`. Enter `password` when prompted. No interactive shell should open.
+
+```bash
+su - sarah
+```
+
+From the same `harry` prompt, switch to `bruce`. Enter `password`, then run `whoami`.
+
+```bash
+su - bruce
+```
+
+```bash
+whoami
+```
+
+If the output is `bruce`, run `exit` twice to return first to `harry` and then to root.
+
+```bash
+exit
+exit
 ```

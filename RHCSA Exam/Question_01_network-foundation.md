@@ -1,362 +1,157 @@
-# Linux Project 01: Network Foundation and Persistent Identity
+# RHCSA Practice Question 1 — Network Configuration
 
-> **Platform:** Rocky Linux 9 VM in Xen Orchestra\
-> **Account:** `root`\
-> **Standard:** Keep SELinux enforcing and firewalld enabled. Persistent
-> work must survive reboot.
+**Rocky Linux 9 · Node 1**
 
-# RHCSA Exam Question #1
+## Part 1 — Question
 
-Configure the network:
+You are logged in to **Node 1**. Determine the system’s current local network configuration. Identify the default network interface (`ensXXX` stands for its actual name) and configure it to meet all four requirements.
 
--   Assign hostname and IP addresses for your virtual machines as per
-    the following details:
-    -   Hostname - `system1.eight.example.com`
-    -   IP address - `192.168.55.150`
-    -   Netmask - `255.255.255.0`
-    -   Gateway - `192.168.55.1`
-    -   DNS Name Server - `8.8.8.8`
+**1. Configure a static IPv4 address**
 
-# Exam Solution
+- Use an IP address on the current network with a host ID of `50`.
+- Set the netmask to `255.255.255.0`.
+- Use a default gateway on the same network with a host ID of `1`.
 
-### Step 1: Exam VM Information
+**2. Configure DNS**
 
-There are two (2) Virtual Machines given on the exam.
+- Set the DNS server to `8.8.8.8`.
+- Set the DNS search domain to `example.local`.
 
--   Node 1
--   Node 2
+**3. Set the hostname**
 
-### Step 2: NetworkManager, `nmtui`, `nmcli`, and Repositories
+Set the system hostname to `rhel-node1.example.com`.
 
-In Red Hat exam environments (such as RHCSA or RHCE), network and
-repository configuration issues on Question 1 are a common scenario.
-However, there are a few important technical facts to clarify regarding
-how `nmtui`, `nmcli`, and repositories work together.
+**4. Apply and save the configuration**
 
-#### `nmtui` relies on NetworkManager
-
-`nmtui` is a text-based user interface for NetworkManager. If the
-NetworkManager service is stopped or failing, `nmtui` will not work
-properly either.
-
-You generally do not need to install `nmtui` during the exam because it
-is normally provided as part of the NetworkManager TUI tooling. If
-`nmcli` is not working because NetworkManager itself is not running
-correctly, check or restart the service:
-
-``` bash
-systemctl status NetworkManager
-systemctl restart NetworkManager
-```
-
-#### Repository files do not depend on `nmtui`
-
-Package repository configuration under:
-
-``` text
-/etc/yum.repos.d/
-```
-
-does not depend on `nmtui`.
-
-Repositories need working network connectivity so the system can reach
-their configured base URLs. This normally requires:
-
--   A valid IP address
--   Correct subnet/prefix
--   A default gateway when the repository is on another network
--   Working DNS when repository URLs use hostnames
-
-Once network connectivity is working, `dnf` can communicate with the
-configured repository server.
-
-## Verify and Fix Network Connectivity
-
-Check whether the network interface is up and has an IP address:
-
-``` bash
-ip addr
-nmcli connection show
-```
-
-If NetworkManager is unresponsive, check or restart it:
-
-``` bash
-systemctl status NetworkManager
-systemctl restart NetworkManager
-```
-
-> **NOTE:** If `nmcli` commands fail because of command syntax, you can
-> use `nmtui` to configure the IP address, subnet mask, gateway, and DNS
-> visually. After configuration, verify connectivity to the gateway and
-> any required repository server.
-
-## Install the Tools if Needed for Practice in NEXUS LAB
-
-On Red Hat-family systems, `nmcli` is provided by NetworkManager, while
-the text UI is provided by the NetworkManager TUI package.
-
-For a practice VM:
-
-``` bash
-dnf install NetworkManager NetworkManager-tui -y
-
-systemctl enable --now NetworkManager
-
-nmcli --version
-nmtui
-```
-
-> During an actual exam, avoid installing packages unless required and
-> unless the required repositories are already accessible.
-
-## Important Warning for Remote SSH Sessions
-
-When you activate or deactivate a network connection, NetworkManager
-immediately applies the change.
-
-If you deactivate the active connection that your SSH session is using,
-your SSH connection can drop immediately.
-
-### Safer Method When Working Remotely
-
-#### Step 1: Edit the Settings in `nmtui`
-
-Launch:
-
-``` bash
-nmtui
-```
-
-Navigate to:
-
-``` text
-Edit a connection
-```
-
-Make the required changes to:
-
--   IP address
--   Prefix/subnet
--   Gateway
--   DNS
-
-Then select:
-
-``` text
-OK
-```
-
-and:
-
-``` text
-Quit
-```
-
-> If you are configuring the machine through SSH, avoid unnecessarily
-> deactivating the connection through the **Activate a connection**
-> menu.
-
-#### Step 2: Apply the Connection with `nmcli`
-
-Reload the NetworkManager connection profiles:
-
-``` bash
-nmcli connection reload
-```
-
-Then bring the required connection up:
-
-``` bash
-nmcli connection up <connection-name>
-```
-
-For example:
-
-``` bash
-nmcli connection show
-```
-
-Identify the connection name and then use it with:
-
-``` bash
-nmcli connection up "<connection-name>"
-```
-
-## Verification
-
-After applying the configuration, verify the network settings:
-
-``` bash
-ip addr show
-nmcli connection show
-```
-
-You can also verify routes:
-
-``` bash
-ip route
-```
-
-## Remote Session Recovery Tip
-
-If you are working remotely, changing the IP address of the interface
-carrying your SSH session can disconnect you regardless of the command
-used. Make sure you have console access through Xen Orchestra or another
-recovery method before changing management networking.
-
-For a practice environment, you may use:
-
-``` bash
-nmcli connection up "<connection-name>" || systemctl restart NetworkManager
-```
-
-This can retry NetworkManager service initialization if activation
-fails, but it does **not** guarantee that an SSH session will remain
-reachable after an incorrect IP, gateway, VLAN, or routing
-configuration.
-
-# Identify the Interface and Connection
-
-Before making changes, identify the network device and its
-NetworkManager connection profile.
-
-Run:
-
-``` bash
-nmcli device status
-```
-
-Then:
-
-``` bash
-nmcli connection show
-```
-
-Check the current IP addresses:
-
-``` bash
-ip -brief address
-```
-
-Check the routing table:
-
-``` bash
-ip route
-```
-
-## What Each Command Tells You
-
-  -----------------------------------------------------------------------
-  Command                             Purpose
-  ----------------------------------- -----------------------------------
-  `nmcli device status`               Shows network devices and their
-                                      current state
-
-  `nmcli connection show`             Shows NetworkManager connection
-                                      profiles
-
-  `ip -brief address`                 Shows interfaces and IP addresses
-                                      in a compact format
-
-  `ip route`                          Shows the current routing table and
-                                      default gateway
-
-  `systemctl status NetworkManager`   Checks whether NetworkManager is
-                                      running
-
-  `nmtui`                             Opens the text-based NetworkManager
-                                      configuration interface
-  -----------------------------------------------------------------------
-
-# Target Network Configuration
-
-The final persistent configuration for `system1` should be:
-
-  Setting        Required Value
-  -------------- -----------------------------
-  Hostname       `system1.eight.example.com`
-  IPv4 Address   `192.168.55.150`
-  Netmask        `255.255.255.0`
-  Prefix         `/24`
-  Gateway        `192.168.55.1`
-  DNS            `8.8.8.8`
-
-Remember:
-
-``` text
-255.255.255.0 = /24
-```
-
-# Persistence Requirement (NOT REQUIRED ON THE EXAM)
-
-Because this project requires the configuration to survive a reboot,
-changes should be made through NetworkManager connection profiles rather
-than relying only on temporary `ip` commands.
-
-After completing the network configuration, reboot the practice VM and
-verify that:
-
-``` bash
-hostname
-ip -brief address
-ip route
-nmcli connection show
-```
-
-still show the required persistent settings.
-
-```bash
-
-nmcli device status
-nmcli connection show
-ip -brief address
-ip route
-```
-
-
-
+Ensure the network configuration takes effect immediately and remains active after every reboot.
 
 ---
-# Job Interview Activity
 
-I was involved in commissioning a new Linux server that required a Stable network identity. This is required before repositories and services can be deployed. 
+## Part 2 — Solution
 
-## 1. What I did
+### Step 1 — Switch to root on Node 1
 
-1. I had to submit a change request for CAB approval.
-2. Created a NCD that had list of target servers and IP's. This document was submitted for approval. NCD has following steps:
-- Pre-implementation Steps
-- Implementation Steps
-- Validation and test reboot persistence sometimes.
-- Roll Back
-2. This change was implemented during a Patching Window between 10:30am and 5:30amthe change.
+Open a terminal in the VM console so you can reconnect the network without losing access.
 
-## 2. Safety and Prerequisites
+```bash
+su -
+```
 
-- Confirm the assigned VM with `hostnamectl` and `ip -brief address`.
-- Confirm the account with `whoami`; expected output is `root`.
-- Create a Xen Orchestra snapshot before disruptive work.
-- Save pre-change evidence under `/root/nexusventures-project01/`.
-- Use only a unique IP allocated to you.
-- Never perform the activation step without console access.
+### Step 2 — Identify the default network interface
 
-## 3. Completion Checklist
+```bash
+ip a
+ip route
+nmcli connection show --active
+```
 
-- [ ] Correct VM confirmed
-- [ ] Snapshot created when required
-- [ ] Original state recorded
-- [ ] Configuration completed
-- [ ] Validation passed
-- [ ] SELinux remains enforcing
-- [ ] firewalld remains enabled
-- [ ] Reboot persistence tested when required
-- [ ] Evidence collected
-- [ ] Rollback understood
+Find the device after `dev` in the `default` route. Match it to the **DEVICE** column and note the connection **NAME**.
 
-## 4. Review Questions
+**Example** — If the current address is `172.16.13.143/24`, the new address is `172.16.13.50/24` and the gateway is `172.16.13.1`. For a different `/24` network, use its first three octets throughout the remaining steps.
 
-1. What business problem did this project solve?
-2. Which command proved the configuration was active?
-3. Which command proved it was persistent?
-4. What could fail, and how would you roll back?
+### Step 3 — Open NetworkManager
+
+```bash
+nmtui
+```
+
+### Step 4 — Set a static IPv4 address
+
+1. Select **Edit a connection**.
+2. Select the connection from Step 2 and choose **Edit**.
+3. Change **IPv4 CONFIGURATION** from **Automatic** to **Manual** and select **Show**.
+4. Enter the following settings. Include `/24` in the address for the subnet mask `255.255.255.0`.
+
+| Field | Value |
+|---|---|
+| Addresses → Add | `172.16.13.50/24` |
+| Gateway | `172.16.13.1` |
+| DNS servers → Add | `8.8.8.8` |
+| Search domains → Add | `example.local` |
+| Automatically connect | Checked `[X]` |
+
+Select **OK**, then **Back**.
+
+### Step 5 — Apply the changes immediately
+
+1. Select **Activate a connection**.
+2. Select the same connection and choose **Deactivate**.
+3. Choose **Activate** and confirm that `*` appears beside the connection.
+4. Select **Back**.
+
+### Step 6 — Set the hostname
+
+1. Select **Set system hostname**.
+2. Enter `rhel-node1.example.com`.
+3. Select **OK**, confirm the change, then select **Quit**.
+
+### Step 7 — Check the IPv4 address and subnet mask
+
+```bash
+ip a
+```
+
+Look for `172.16.13.50/24` on the default interface.
+
+### Step 8 — Check the default gateway
+
+```bash
+ip route
+```
+
+Look for `default via 172.16.13.1`.
+
+### Step 9 — Verify the current and saved hostname
+
+```bash
+hostname
+cat /etc/hostname
+```
+
+Both commands should show `rhel-node1.example.com`.
+
+### Step 10 — Verify the DNS settings
+
+```bash
+cat /etc/resolv.conf
+```
+
+Check for these entries.
+
+```text
+search example.local
+nameserver 8.8.8.8
+```
+
+### Step 11 — Check NetworkManager
+
+```bash
+systemctl status NetworkManager
+systemctl is-enabled NetworkManager
+systemctl is-active NetworkManager
+```
+
+The last two commands should return `enabled` and `active`. If either check fails, run the following command.
+
+```bash
+systemctl enable --now NetworkManager
+```
+
+### Step 12 — Verify the settings after a reboot (optional)
+
+When you are ready to restart the lab VM, run the following command.
+
+```bash
+reboot
+```
+
+Log back in and confirm that the settings from Steps 7–11 are unchanged.
+
+```bash
+ip a
+ip route
+hostname
+cat /etc/resolv.conf
+systemctl is-enabled NetworkManager
+systemctl is-active NetworkManager
+```

@@ -1,5 +1,4 @@
-# Exam Question #09: Configure Network Time Protocol (NTP) Client Synchronization 
-
+# RHCSA — NTP Client Synchronization · Rocky Linux 9
 
 ## 1. Exam Question #09
 On **Node1**, configure the system to synchronize its system time with the NTP server time.google.com and meet the gollowing requirements
@@ -8,113 +7,136 @@ On **Node1**, configure the system to synchronize its system time with the NTP s
    * The configuration must persist across reboots.
    * Verify that the system clock is synchronized with the configured NTP server
 
-## Exam Question #09 Solution
-### Solution Question 1:
-Run:
+---
+
+## 2. Solution — Rocky Linux 9
+
+### Step 1 — Check whether Chrony is installed
+
+On **Node1**, switch to root.
+
 ```bash
-#NTP SERVERS
-cat /etc/chrony.conf
-[root@RedhatExam ~]# chronyc sources -v
+su -
+```
 
-  .-- Source mode  '^' = server, '=' = peer, '#' = local clock.
- / .- Source state '*' = current best, '+' = combined, '-' = not combined,
-| /             'x' = may be in error, '~' = too variable, '?' = unusable.
-||                                                 .- xxxx [ yyyy ] +/- zzzz
-||      Reachability register (octal) -.           |  xxxx = adjusted offset,
-||      Log2(Polling interval) --.      |          |  yyyy = measured offset,
-||                                \     |          |  zzzz = estimated error.
-||                                 |    |           \
-MS Name/IP address         Stratum Poll Reach LastRx Last sample
-===============================================================================
-^? ntp.nyc.icanbwell.com         2   6     3     0  +3519us[+3519us] +/-   39ms
-^? 2001:470:4143::10             1   6     3     1    +14ms[  +14ms] +/-   31ms
-^? ntp5-2.mattnordhoffdns.c>     2   6     3     1    -11ms[  -11ms] +/-   67ms
-^? s2-a.time.mci1.us.rozint>     2   6     3     1    +17ms[  +17ms] +/-   37ms
+```bash
+rpm -q chrony
+```
 
-#Let us add time.google.com NTP server:
+If the package is missing, install it.
+
+```bash
+dnf install -y chrony
+```
+
+### Step 2 — Check the current settings
+
+```bash
+systemctl status chronyd --no-pager
+timedatectl
+getent hosts time.google.com
+```
+
+Confirm that the hostname resolves to an IP address. If `chronyd` is running, list the current time sources.
+
+```bash
+chronyc -N sources
+```
+
+### Step 3 — Make time.google.com the only time source
+
+```bash
 vi /etc/chrony.conf
-# Use public servers from the pool.ntp.org project.
-# Please consider joining the pool (https://www.pool.ntp.org/join.html).
-#pool 2.rocky.pool.ntp.org iburst
+```
+
+1. Press **i**. Put `#` at the start of each active `pool`, `peer`, `refclock` or other `server` line.
+2. Comment out `sourcedir /run/chrony-dhcp` if present. This prevents DHCP from adding other NTP servers. Check any additional source files for other servers.
+3. Keep exactly one active line for Google. Leave unrelated settings unchanged.
+
+```text
 server time.google.com iburst
-:wq!
-# Validate
-[root@RedhatExam ~]# chronyc sources -v
-
-  .-- Source mode  '^' = server, '=' = peer, '#' = local clock.
- / .- Source state '*' = current best, '+' = combined, '-' = not combined,
-| /             'x' = may be in error, '~' = too variable, '?' = unusable.
-||                                                 .- xxxx [ yyyy ] +/- zzzz
-||      Reachability register (octal) -.           |  xxxx = adjusted offset,
-||      Log2(Polling interval) --.      |          |  yyyy = measured offset,
-||                                \     |          |  zzzz = estimated error.
-||                                 |    |           \
-MS Name/IP address         Stratum Poll Reach LastRx Last sample
-===============================================================================
-^? ntp.nyc.icanbwell.com         2   6     3     0  +3519us[+3519us] +/-   39ms
-^? 2001:470:4143::10             1   6     3     1    +14ms[  +14ms] +/-   31ms
-^? ntp5-2.mattnordhoffdns.c>     2   6     3     1    -11ms[  -11ms] +/-   67ms
-^? s2-a.time.mci1.us.rozint>     2   6     3     1    +17ms[  +17ms] +/-   37ms
-
-#NOTE: If you don't restart chronyd the changes will not show
-[root@RedhatExam ~]# systemctl restart chronyd
-[root@RedhatExam ~]# chronyc sources -v
-
-  .-- Source mode  '^' = server, '=' = peer, '#' = local clock.
- / .- Source state '*' = current best, '+' = combined, '-' = not combined,
-| /             'x' = may be in error, '~' = too variable, '?' = unusable.
-||                                                 .- xxxx [ yyyy ] +/- zzzz
-||      Reachability register (octal) -.           |  xxxx = adjusted offset,
-||      Log2(Polling interval) --.      |          |  yyyy = measured offset,
-||                                \     |          |  zzzz = estimated error.
-||                                 |    |           \
-MS Name/IP address         Stratum Poll Reach LastRx Last sample
-===============================================================================
-^? time4.google.com              1   6     3     1   -294us[ -294us] +/- 7797us
-
 ```
 
-## Solution Questin 2/3: time is enabled, active and persists and persists across reboots:
-> Look at `Loaded` line carefully. If you miss this you will miss it for life:
+4. Press **Esc**, type `:wq` and press **Enter**.
+
+### Step 4 — Check the configuration and start the service
+
 ```bash
-systemctl is-active chronyd
+chronyd -p | grep -E '^(server|pool|peer|refclock|sourcedir)[[:space:]]'
+```
+
+The only time server should be `server time.google.com iburst`. If an extra source appears, correct it before restarting. Enable the service at boot and load the saved configuration.
+
+```bash
+systemctl enable chronyd
+systemctl restart chronyd
+```
+
+---
+
+## 3. Verification
+
+### Step 5 — Verify the service and the selected server
+
+```bash
 systemctl is-enabled chronyd
-[root@RedhatExam ~]# systemctl status chronyd
-● chronyd.service - NTP client/server
-     Loaded: loaded (/usr/lib/systemd/system/chronyd.service; enabled; preset: enabled)
-     Active: active (running) since Tue 2026-10-20 00:06:09 CDT; 3min 38s ago
-       Docs: man:chronyd(8)
-             man:chrony.conf(5)
-   Main PID: 47720 (chronyd)
+systemctl is-active chronyd
+chronyc -N sources
 ```
 
-## Solution Question 4:
+The first two commands should return `enabled` and `active`. Look for **one source row** beginning with the following text.
+
+```text
+^* time.google.com
+```
+
+The `*` marks the selected source. The `-N` option shows the configured hostname. If you see `^?` just after restarting, wait a little and run the check again.
+
+### Step 6 — Verify the system clock
+
 ```bash
-[root@RedhatExam ~]# timedatectl
-[root@RedhatExam ~]# timedatectl -h
-timedatectl [OPTIONS...] COMMAND ...
+timedatectl
+chronyc tracking
+```
 
-Query or change system time and date settings.
+Check these two lines in `timedatectl`.
 
-Commands:
-  status                   Show current time settings
-  show                     Show properties of systemd-timedated
-  set-time TIME            Set system time
-  set-timezone ZONE        Set system time zone
-  list-timezones           Show known time zones
-  set-local-rtc BOOL       Control whether RTC is in local time
-  set-ntp BOOL             Enable or disable network time synchronization
-
-[root@RedhatExam ~]# timedatectl
-               Local time: Tue 2026-10-20 00:21:01 CDT
-           Universal time: Tue 2026-10-20 05:21:01 UTC
-                 RTC time: Tue 2026-10-20 05:21:01
-                Time zone: America/Chicago (CDT, -0500)
+```text
 System clock synchronized: yes
               NTP service: active
-          RTC in local TZ: no
-
-timedatectl set-ntp true
 ```
 
+In `chronyc tracking`, confirm that `Leap status` is `Normal`. An active service alone does not confirm that the clock has synchronized.
 
+### Step 7 — Check persistence after a lab reboot
+
+When ready, restart Node1.
+
+```bash
+reboot
+```
+
+Log back in and repeat Steps 5 and 6. Allow time for the network to come up and Chrony to select `time.google.com` again.
+
+---
+
+## 4. Troubleshooting — If the clock does not synchronize
+
+```bash
+ip -br -4 address
+ip route
+getent hosts time.google.com
+journalctl -u chronyd -b -n 20 --no-pager
+```
+
+- **Wrong gateway** — Check the address after `default via` against your lab’s actual router. If it is wrong, use `nmtui` from the VM console to correct the active connection’s IPv4 gateway and reactivate the connection. Do not assume the gateway ends in `.1` or `.2`.
+- **No address returned** — Check the DNS settings on Node1.
+- **The source stays at `^?`** — Check that the network allows outgoing NTP requests on UDP port `123` and their replies. A successful ping alone does not verify NTP.
+
+If `timedatectl` reports an inactive NTP service, run `timedatectl set-ntp true` and check `systemctl status chronyd`.
+
+After correcting the problem, restart `chronyd` and repeat Steps 5 and 6.
+
+```bash
+systemctl restart chronyd
+```
